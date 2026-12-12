@@ -256,7 +256,7 @@ function rel(e){const r=cv.getBoundingClientRect();return [e.clientX-r.left,e.cl
 // 그리기
 let DPR=1;
 function resize(){DPR=Math.min(devicePixelRatio||1,3);const r=cv.getBoundingClientRect();cv.width=r.width*DPR;cv.height=r.height*DPR}
-const ro=new ResizeObserver(resize);ro.observe($('stage'));
+const T0=performance.now();const ro=new ResizeObserver(()=>{resize();if(runMode&&S.parts.length&&performance.now()-T0<2500)fit()});ro.observe($('stage'));
 function wst(n){const on=n>=0&&netV[n],bad=n>=0&&netC[n];ctx.strokeStyle=bad?'#e5322d':on?'#111':'#8f8f8f';ctx.lineWidth=(on?5:2.6)*Math.max(.6,view.z)}
 function draw(){
  const w=cv.width/DPR,h=cv.height/DPR,s=CS*view.z,z=view.z;
