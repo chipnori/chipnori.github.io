@@ -242,7 +242,7 @@ const snap=()=>JSON.stringify(ser());
 function load(o){S={parts:(o.p||[]).map(q=>({t:q.t,x:q.x,y:q.y,r:q.r||0,n:q.n,c:q.c,f:q.f,on:!!q.on,val:q.val||0,m:q.m?q.m.slice():undefined})),H:new Set(o.h||[]),V:new Set(o.w||[]),D:new Set(o.d||[]),nid:1};S.parts.forEach((p,i)=>{p.id=S.nid++;p.v=p.t==='reg'?0:i%2});sel=null;rebuild()}
 function push(){undo.push(snap());if(undo.length>120)undo.shift();redo=[];ub()}
 function ub(){$('bUndo').disabled=!undo.length;$('bRedo').disabled=!redo.length}
-function save(){try{localStorage.setItem('circuit-lab-v1',snap())}catch(e){}}
+function save(){if(runMode)return;try{localStorage.setItem('circuit-lab-v1',snap())}catch(e){}}
 $('bUndo').onclick=()=>{if(!undo.length)return;redo.push(snap());load(JSON.parse(undo.pop()));ub();save()};
 $('bRedo').onclick=()=>{if(!redo.length)return;undo.push(snap());load(JSON.parse(redo.pop()));ub();save()};
 
@@ -477,6 +477,20 @@ document.querySelectorAll('#spd button').forEach(b=>b.onclick=()=>{tps=+b.datase
 function setRun(r){running=r;$('runI').textContent=r?'❚❚':'▶';$('runT').textContent=r?'멈춤':'실행';$('stepB').style.display=r?'none':'block'}
 $('bRun').onclick=()=>{setRun(!running);toast(running?'다시 움직여요.':'멈췄어요. 한 칸 진행을 누르면 한 단계씩 움직여요.')};
 $('stepB').onclick=()=>tick();
+let runMode=null;
+function exA(){const o=ex10();o.p[0].m=AFONT.slice();return o}
+const RUN={1:{f:ex1,t:'혼자 깜빡이는 전등',d:'NOT 3개를 고리로 이은 회로예요. 아무것도 누르지 않아도 전등이 켜졌다 꺼졌다 해요. 메뉴에서 속도를 느리게 바꾸면 값이 고리를 따라 하나씩 뒤집히는 모습이 보여요.'},
+ 5:{f:ex3,t:'2비트 계산기',d:'왼쪽 숫자 입력 두 개를 눌러 0부터 3까지 골라 보세요. 오른쪽 표시기에 두 수의 합이 나오고, 선을 따라 올림이 어디로 가는지 볼 수 있어요.'},
+ 8:{f:ex5,t:'D 래치',d:'아래 스위치가 D, 가운데 누름 버튼이 E예요. D를 켜고 E를 1초쯤 눌렀다 떼면 전등이 켜지고, 그 뒤로 D를 바꿔도 전등은 그대로예요. E를 다시 눌러야 새 값이 들어가요.'},
+ 10:{f:ex7,t:'4칸 메모리',d:'왼쪽 위 두 스위치로 주소를 고르고, 위쪽 D 스위치로 적을 값을 정한 다음 쓰기 버튼을 눌러 보세요. 주소로 고른 칸의 전등만 바뀌어요.'},
+ 11:{f:ex8,t:'1씩 세는 카운터',d:'왼쪽 스위치 E를 켜면 클록이 올라갈 때마다 표시기의 수가 0, 1, 2, 3, 0으로 하나씩 커져요. E를 끄면 그 수에서 멈춰요.'},
+ 13:{f:exA,t:'8×8 화면',d:'화면에 A가 적혀 있어요. 아래 숫자 입력으로 줄 번호를, 위 두 숫자 입력으로 그 줄의 점 무늬(16진수 두 자리)를 고른 다음 쓰기 버튼을 눌러 다른 그림을 그려 보세요.'}};
+function renderRun(){const c=$('mis'),R0=RUN[runMode];c.hidden=false;
+ const head='<div class="mh"><span class="no">'+runMode+'장 완성품</span><b>'+R0.t+'</b><button class="fold" id="mfold">'+(runFold?'펼치기':'접기')+'</button></div>';
+ if(runFold){c.innerHTML=head}else c.innerHTML=head+'<p>'+R0.d+'</p><p style="color:var(--mute);font-size:12px">여기서 바꾼 회로는 저장되지 않아요.</p><div class="mb2"><button class="pri" id="mbuild">직접 만들어 보기</button></div>';
+ $('mfold').onclick=()=>{runFold=!runFold;renderRun()};
+ if($('mbuild'))$('mbuild').onclick=()=>{location.href='/#'+runMode;location.reload()}}
+let runFold=false;
 function showBanner(){$('banner').style.display=hidden?'flex':'none';renderMis()}
 $('reveal').onclick=()=>{hidden=false;showBanner()};
 let tt0=0;function toast(s){const t=$('toast');t.textContent=s;t.style.display='block';clearTimeout(tt0);tt0=setTimeout(()=>t.style.display='none',2600)}
@@ -657,6 +671,7 @@ let ms={m:0,s:0,done:false,fold:false,clr:[]};
 try{const v=JSON.parse(localStorage.getItem('circuit-lab-mis'));if(v&&typeof v.m==='number')ms={...ms,...v}}catch(e){}
 function saveMis(){try{localStorage.setItem('circuit-lab-mis',JSON.stringify(ms))}catch(e){}}
 function renderMis(){
+ if(runMode){renderRun();return}
  const c=$('mis'),M=MIS[ms.m];if(hidden||!M||ms.off){c.hidden=true;return}c.hidden=false;
  const dots='<span class="dots">'+M.s.map((_,i)=>'<i class="'+(i<ms.s?'f':'')+'"></i>').join('')+'</span>';
  const head='<div class="mh"><span class="no">'+M.ch+'장 도전 '+(MIS.filter((X,j)=>X.ch===M.ch&&j<=ms.m).length)+'</span><b>'+M.t+'</b>'+dots+'<button class="fold" id="mfold">'+(ms.fold?'펼치기':'접기')+'</button></div>';
@@ -669,12 +684,12 @@ function renderMis(){
  if($('mans'))$('mans').onclick=()=>showEx(M.ans,'완성품을 불러왔어요. 되돌리기를 누르면 내 회로로 돌아가요.');
 }
 function misCheck(){
- if(hidden||ms.off||ms.done)return;const M=MIS[ms.m];if(!M||drag||stroke)return;
+ if(runMode)return;if(hidden||ms.off||ms.done)return;const M=MIS[ms.m];if(!M||drag||stroke)return;
  if(M.s[ms.s][1]()){ms.s++;if(ms.s>=M.s.length){ms.done=true;ms.fold=false;if(!ms.clr.includes(ms.m))ms.clr.push(ms.m)}saveMis();renderMis();const c=$('mis');c.classList.remove('pop');void c.offsetWidth;c.classList.add('pop')}
 }
 setInterval(misCheck,300);
 function openCh(n){const i=MIS.findIndex(M=>M.ch===n);if(i<0)return;if(MIS[ms.m]&&MIS[ms.m].ch===n&&!ms.off)return;ms={...ms,m:i,s:0,done:false,fold:false,off:false};saveMis();renderMis()}
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(/^\d+$/.test(h))openCh(+h)});
+window.addEventListener('hashchange',()=>{if(/^run\d+$/.test(location.hash.slice(1))||runMode){location.reload();return}const h=location.hash.slice(1);if(/^\d+$/.test(h))openCh(+h)});
 $('mMis').onclick=()=>{$('misList').innerHTML=MIS.map((M,i)=>'<button class="mi" data-i="'+i+'">'+(ms.clr.includes(i)?'✓ ':'')+M.ch+'장 도전 '+MIS.filter((X,j)=>X.ch===M.ch&&j<=i).length+'. '+M.t+'</button>').join('');document.querySelectorAll('#misList .mi').forEach(b=>b.onclick=()=>{ms={...ms,m:+b.dataset.i,s:0,done:false,fold:false,off:false};saveMis();renderMis();document.querySelectorAll('.dlg').forEach(d=>d.classList.remove('open'))});$('dMenu').classList.remove('open');$('dMis').classList.add('open')};
 
 
@@ -687,6 +702,7 @@ function loop(t){const dt=Math.min(.2,(t-last)/1000);last=t;if(running){acc+=dt*
 (async()=>{
  resize();
  const h=location.hash.slice(1);let ok=false;
+ const rm=h.match(/^run(\d+)$/);if(rm&&RUN[+rm[1]]){runMode=+rm[1];load(RUN[runMode].f());fit();ok=true}
  if(/^\d+$/.test(h))openCh(+h);
  if(/^(c|h)-/.test(h)){try{const o=await unpack(h);hidden=h[0]==='h';load(o);fit();ok=true}catch(e){}}
  if(!ok){try{const s=localStorage.getItem('circuit-lab-v1');if(s){load(JSON.parse(s));fit();ok=true}}catch(e){}}
