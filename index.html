@@ -304,6 +304,14 @@ function grp(x,y,d){const s=dirsAt(x,y);if(s.size===4&&!S.D.has(k(x,y)))return (
 function netOfEdge(x,y,h){if(!nets)return -1;const id=x+','+y+','+grp(x,y,h?'R':'D');return nets.par.has(id)?nets.nid(id):-1}
 
 // 움직이기
+let relBt=[];
+/* 누름 버튼을 짧게 눌렀다 떼도 신호가 회로 끝까지 가도록, 뗀 뒤에도 회로가 자리 잡을 때까지 눌린 상태를 잠깐 유지한다.
+   자리 잡음 = 두 틱 연속 모든 선의 값이 같음. 클록이 있는 회로처럼 계속 바뀌면 게이트 수+4 틱에서 놓는다. 멈춤 상태에서는 바로 놓는다. */
+function btHold(p){relBt=relBt.filter(b=>b!==p);p._rt=0;p._st=0;p._pv=null}
+function btRelease(p){if(!running||!nets){p.down=0;return}p._rt=0;p._st=0;p._pv=null;if(!relBt.includes(p))relBt.push(p)}
+function btTick(){if(!relBt.length)return;const c=netV.join(),cap=Math.min(30,S.parts.filter(q=>GATE[q.t]).length+4);
+ for(const b of relBt){b._rt++;b._st=c===b._pv?b._st+1:0;b._pv=c;if(b._st>=2||b._rt>=cap){b.down=0;b._done=1}}
+ relBt=relBt.filter(b=>{if(b._done){b._done=0;return false}return true})}
 function tick(noAdv){
  if(!nets)return;
  const n=nets.count(),drv=new Uint8Array(n+1);netV=new Uint8Array(n+1);
@@ -311,6 +319,7 @@ function tick(noAdv){
  netC=drv.map(v=>v===3?1:0);
  if(noAdv)return;
  if(!probing)tickNo++;
+ if(!probing)btTick();
  for(const p of S.parts){
   if(GATE[p.t]){const nv=GATE[p.t](p._f.pins.filter(q=>!q.o).map(q=>netV[q.net]));if(nv!==p.v){p._fl=(p._fl||0)+1;if(p._fl>=4&&Math.random()<.5)p._fl=0;else p.v=nv}else p._fl=0}
   else if(p.t==='clk'){if(!probing)p.v=Math.floor(tickNo/5)%2}
@@ -347,7 +356,7 @@ function truth(ins,outs){
 // 저장, 되돌리기
 function ser(){return {v:1,p:S.parts.map(p=>{const o={t:p.t,x:p.x,y:p.y};if(p.r)o.r=p.r;if(p.n)o.n=p.n;if(p.c)o.c=p.c;if(p.f)o.f=p.f;if(p.lb)o.lb=p.lb;if(p.lo)o.lo=p.lo;if(p.de)o.de=1;if(p.fn)o.fn=p.fn;if(p.h)o.h=p.h;if(p.sx)o.sx=p.sx;if(p.st)o.st=1;if(p.pd)o.pd=1;if(p.wb)o.wb=1;if(p.nt)o.nt=1;if(p.dec)o.dec=1;if(p.rev)o.rev=1;if(p.pg)o.pg=p.pg;if(p.on)o.on=1;if(p.val)o.val=p.val;if(p.m&&p.m.some(Boolean))o.m=p.m.slice();return o}),h:[...S.H],w:[...S.V],d:[...S.D]}}
 const snap=()=>JSON.stringify(ser());
-function load(o){S={parts:(o.p||[]).map(q=>({t:q.t,x:q.x,y:q.y,r:q.r||0,n:q.n,c:q.c,f:q.f,lb:q.lb,lo:q.lo,de:q.de,fn:q.fn,h:q.h,sx:q.sx,st:q.st,pd:q.pd,wb:q.wb,nt:q.nt,dec:q.dec,rev:q.rev,pg:q.pg,on:!!q.on,val:q.val||0,m:q.m?q.m.slice():undefined})),H:new Set(o.h||[]),V:new Set(o.w||[]),D:new Set(o.d||[]),nid:1};S.parts.forEach((p,i)=>{p.id=S.nid++;p.v=p.t==='reg'?0:i%2});sel=null;rebuild()}
+function load(o){relBt=[];S={parts:(o.p||[]).map(q=>({t:q.t,x:q.x,y:q.y,r:q.r||0,n:q.n,c:q.c,f:q.f,lb:q.lb,lo:q.lo,de:q.de,fn:q.fn,h:q.h,sx:q.sx,st:q.st,pd:q.pd,wb:q.wb,nt:q.nt,dec:q.dec,rev:q.rev,pg:q.pg,on:!!q.on,val:q.val||0,m:q.m?q.m.slice():undefined})),H:new Set(o.h||[]),V:new Set(o.w||[]),D:new Set(o.d||[]),nid:1};S.parts.forEach((p,i)=>{p.id=S.nid++;p.v=p.t==='reg'?0:i%2});sel=null;rebuild()}
 function push(){undo.push(snap());if(undo.length>120)undo.shift();redo=[];ub()}
 function ub(){$('bUndo').disabled=!undo.length;$('bRedo').disabled=!redo.length}
 function save(){if(runMode)return;try{localStorage.setItem('circuit-lab-v1',snap())}catch(e){}}
@@ -578,8 +587,8 @@ cv.addEventListener('pointerdown',e=>{
  if(pts.size>2)return;
  const[cx,cy]=S2C(x,y),p=hitPart(x,y,cx,cy);
  if(p&&INP.has(p.t))p._pr=1;
- if(hidden){if(p&&p.t==='sw'){p.on=!p.on;lastInput=tickNo;p._t=1;p._fx=performance.now();hintOff();settleNow()}else if(p&&p.t==='bt'){p.down=1;press={p,x,y,hid:1}}else pan={x,y,vx:view.x,vy:view.y};return}
- if(p&&mode!=='erase'){const pr={p,x,y,cx,cy};press=pr;if(p.t==='bt'){p.down=1;lastInput=tickNo;settleNow()}else pr.timer=setTimeout(()=>{if(press===pr){pr.long=true;sel=p;menuOpen(p);click()}},550);return}
+ if(hidden){if(p&&p.t==='sw'){p.on=!p.on;lastInput=tickNo;p._t=1;p._fx=performance.now();hintOff();settleNow()}else if(p&&p.t==='bt'){btHold(p);p.down=1;press={p,x,y,hid:1}}else pan={x,y,vx:view.x,vy:view.y};return}
+ if(p&&mode!=='erase'){const pr={p,x,y,cx,cy};press=pr;if(p.t==='bt'){btHold(p);p.down=1;lastInput=tickNo;settleNow()}else pr.timer=setTimeout(()=>{if(press===pr){pr.long=true;sel=p;menuOpen(p);click()}},550);return}
  sel=null;
  if(mode==='hand'){pan={x,y,vx:view.x,vy:view.y,cx,cy};return}
  if(mode==='wire'){const[fx,fy]=S2F(x,y),mp=nearPin(fx,fy,.9),tc=mp||[Math.round(fx),Math.round(fy)];stroke={pts:[tc],pt:[x,y],fc:[cx,cy],moved:false,mag:null,dead:bodyAt.has(k(...tc))?1:0,x0:x,y0:y};return}
@@ -597,7 +606,7 @@ function endPtr(e){
  if(!pts.has(e.pointerId))return;pts.delete(e.pointerId);
  if(pinch){if(pts.size<2)pinch=null;return}
  S.parts.forEach(q=>q._pr=0);
- if(press){const p=press.p;clearTimeout(press.timer);if(press.long){press=null;return}if(INP.has(p.t)){p._t=1;p._fx=performance.now();hintOff()}if(p.t==='bt'){p.down=0;settleNow()}else if(p.t==='num'){p.val=((p.val||0)+1)%(1<<(p.n||2));lastInput=tickNo;save()}else if(p.t==='bin'){p.val=((p.val||0)+1)%(1<<(p.n||4));lastInput=tickNo;save();settleNow()}else if(p.t==='sw'){p.on=!p.on;lastInput=tickNo;save();settleNow()}else if(p.t==='box'&&p.fn==='calc'&&typeof runMode==='string'&&press.cy-p.y>=1&&press.cy-p.y<=4&&press.cx-p.x<=3){const i=press.cy-p.y-1;p.m=(p.m||[0,0,0,0]).slice();p.m[i]=(p.m[i]+1)&15;p._wr=[i,performance.now()];settleNow()}else if(!press.hid){sel=p;menuOpen(p)}press=null;return}
+ if(press){const p=press.p;clearTimeout(press.timer);if(press.long){press=null;return}if(INP.has(p.t)){p._t=1;p._fx=performance.now();hintOff()}if(p.t==='bt'){btRelease(p);settleNow()}else if(p.t==='num'){p.val=((p.val||0)+1)%(1<<(p.n||2));lastInput=tickNo;save()}else if(p.t==='bin'){p.val=((p.val||0)+1)%(1<<(p.n||4));lastInput=tickNo;save();settleNow()}else if(p.t==='sw'){p.on=!p.on;lastInput=tickNo;save();settleNow()}else if(p.t==='box'&&p.fn==='calc'&&typeof runMode==='string'&&press.cy-p.y>=1&&press.cy-p.y<=4&&press.cx-p.x<=3){const i=press.cy-p.y-1;p.m=(p.m||[0,0,0,0]).slice();p.m[i]=(p.m[i]+1)&15;p._wr=[i,performance.now()];settleNow()}else if(!press.hid){sel=p;menuOpen(p)}press=null;return}
  if(drag){const g=drag.ghost,p=drag.p;if(drag.bad)toast('다른 부품이나 선과 겹쳐서 놓을 수 없어요.');else if(g.x!==p.x||g.y!==p.y){push();p.x=g.x;p.y=g.y;rebuild();save()}sel=p;drag=null;return}
  if(pan){if(Math.hypot(view.x-pan.vx,view.y-pan.vy)<6&&pan.cx!==undefined)tapDot(pan.cx,pan.cy);pan=null;return}
  if(stroke){if(!stroke.erase&&!stroke.dead){const P=stroke.pts;if(stroke.mag)extendCell(...stroke.mag);if(P.length===1&&!stroke.moved)tapDot(...stroke.fc);else if(P.length>1){const a=pinName(P[0]),b=pinName(P[P.length-1]);push();addPath(P);rebuild();if(a&&b){toast(a+'과 '+b+'이 이어졌어요.');click()}else if(a||b)toast((a||b)+'에 선을 이었어요.')}}save();stroke=null;loupe.style.display='none'}
